@@ -17,6 +17,7 @@ mod scrub;
 mod store;
 mod study;
 mod synth;
+mod tls;
 mod workspace;
 
 use std::io::IsTerminal;

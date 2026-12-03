@@ -17,7 +17,11 @@ getrandom = "0.3"
 blake3 = "1.8"
 rusqlite = { version = "0.37", features = ["bundled"] }
 toml = "0.9"
-ureq = { version = "3", features = ["json"] }
+# TLS runs on rustls with the aws-lc-rs provider, which offers the
+# post-quantum hybrid X25519MLKEM768 and prefers it. `ring` has no ML-KEM, so
+# ureq's default ring provider is off and the provider is passed explicitly.
+ureq = { version = "3", default-features = false, features = ["json", "gzip", "rustls-no-provider", "rustls-webpki-roots"] }
+rustls = { version = "0.23.46", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std", "tls12", "logging"] }
 regex = "1"
 humantime = "2"
 ignore = "0.4"
