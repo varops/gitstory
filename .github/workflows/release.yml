@@ -3,12 +3,18 @@ name: Release
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to release (e.g. v1.2.3)
+        required: true
 
 permissions:
   contents: write
 
 env:
   CARGO_TERM_COLOR: always
+  TAG: ${{ inputs.tag || github.ref_name }}
 
 jobs:
   build:
@@ -21,13 +27,15 @@ jobs:
           - target: aarch64-unknown-linux-gnu
             os: ubuntu-24.04-arm
           - target: x86_64-apple-darwin
-            os: macos-14
+            os: macos-15
             cross: true
           - target: aarch64-apple-darwin
-            os: macos-14
+            os: macos-15
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
@@ -39,7 +47,7 @@ jobs:
       - run: cargo build --release --locked --target ${{ matrix.target }} -p git-story
       - name: Package
         run: |
-          name=git-story-${GITHUB_REF_NAME}-${{ matrix.target }}
+          name=git-story-${TAG}-${{ matrix.target }}
           mkdir -p "dist/$name"
           cp "target/${{ matrix.target }}/release/git-story" "dist/$name/"
           cp README.md CHANGELOG.md "dist/$name/"
@@ -57,6 +65,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
       - uses: actions/download-artifact@v4
         with:
           path: dist
@@ -65,8 +75,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          notes=$(awk -v v="${GITHUB_REF_NAME#v}" '$0 ~ "^## " v {f=1; next} /^## /{f=0} f' CHANGELOG.md)
+          notes=$(awk -v v="${TAG#v}" '$0 ~ "^## " v {f=1; next} /^## /{f=0} f' CHANGELOG.md)
           # Pre-1.0 and tagged versions (v0.x, v1.0.0-rc.1) are marked as pre-releases.
           prerelease=""
-          case "$GITHUB_REF_NAME" in v0.*|*-*) prerelease="--prerelease";; esac
-          gh release create "$GITHUB_REF_NAME" dist/* --title "GitStory $GITHUB_REF_NAME" --notes "$notes" $prerelease
+          case "$TAG" in v0.*|*-*) prerelease="--prerelease";; esac
+          gh release create "$TAG" dist/* --verify-tag --title "GitStory $TAG" --notes "$notes" $prerelease
