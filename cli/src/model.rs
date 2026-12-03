@@ -36,6 +36,7 @@ fn agent() -> ureq::Agent {
         .timeout_global(Some(Duration::from_secs(600)))
         .timeout_connect(Some(Duration::from_secs(15)))
         .http_status_as_error(false)
+        .tls_config(crate::tls::config())
         .build()
         .into()
 }

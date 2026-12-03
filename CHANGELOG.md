@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Security
+
+- **Post-quantum TLS.** Connections to model APIs and to the S3 store now run rustls on the aws-lc-rs provider and prefer the hybrid key exchange X25519MLKEM768. The `ring` provider, which cannot do ML-KEM, is no longer built. Classical key exchange remains only as a fallback for endpoints that do not offer the hybrid.
+
 ## 0.0.2 — 2026-11-08
 
 ### Fixed
