@@ -175,7 +175,7 @@ fn anthropic(m: &ModelConfig, url: &str, req: &Request) -> Result<Value> {
     }
     let mut resp = r
         .send_json(&body)
-        .map_err(|e| err!(Remote, "cannot reach {url}: {e}"))?;
+        .map_err(|e| err!(Remote, "cannot reach {url}: {}", crate::tls::explain(&e)))?;
     let status = resp.status().as_u16();
     let v: Value = resp
         .body_mut()
@@ -245,7 +245,7 @@ fn openai(m: &ModelConfig, url: &str, req: &Request) -> Result<Value> {
     }
     let mut resp = r
         .send_json(&body)
-        .map_err(|e| err!(Remote, "cannot reach {url}: {e}"))?;
+        .map_err(|e| err!(Remote, "cannot reach {url}: {}", crate::tls::explain(&e)))?;
     let status = resp.status().as_u16();
     let v: Value = resp
         .body_mut()

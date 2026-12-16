@@ -263,7 +263,14 @@ impl S3Backend {
                 r.call()
             }
         }
-        .map_err(|e| err!(Remote, "cannot reach {}: {e}", self.endpoint))?;
+        .map_err(|e| {
+            err!(
+                Remote,
+                "cannot reach {}: {}",
+                self.endpoint,
+                crate::tls::explain(&e)
+            )
+        })?;
         let status = resp.status().as_u16();
         let data = resp
             .body_mut()
