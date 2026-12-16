@@ -71,6 +71,34 @@ jobs:
         with:
           path: dist
           merge-multiple: true
+      # One ML-DSA-65 (FIPS 204) signature over the checksums of every tarball.
+      # The runner's OpenSSL has no ML-DSA, so signing runs in an Alpine image
+      # (pinned by digest) with OpenSSL 3.5. The key must match the public key
+      # in the tagged tree, and the signature is checked before it is published.
+      - name: Sign checksums (ML-DSA-65)
+        env:
+          RELEASE_MLDSA65_KEY: ${{ secrets.RELEASE_MLDSA65_KEY }}
+        run: |
+          if [ -z "$RELEASE_MLDSA65_KEY" ]; then
+            echo "::error::secret RELEASE_MLDSA65_KEY is not set; releases are not published unsigned"
+            exit 1
+          fi
+          test -f keys/release-mldsa65.pub.pem
+          (cd dist && cat *.tar.gz.sha256 > SHA256SUMS)
+          docker run --rm -e RELEASE_MLDSA65_KEY \
+            -v "$PWD/dist:/dist" -v "$PWD/keys:/keys:ro" -w /dist \
+            alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2 \
+            sh -euc '
+              apk add -q openssl
+              umask 077
+              printf "%s\n" "$RELEASE_MLDSA65_KEY" > /tmp/release.key
+              openssl pkey -in /tmp/release.key -pubout | cmp -s - /keys/release-mldsa65.pub.pem \
+                || { echo "signing key does not match keys/release-mldsa65.pub.pem"; exit 1; }
+              openssl pkeyutl -sign -rawin -inkey /tmp/release.key -in SHA256SUMS -out SHA256SUMS.mldsa65.sig
+              rm /tmp/release.key
+              openssl pkeyutl -verify -rawin -pubin -inkey /keys/release-mldsa65.pub.pem \
+                -in SHA256SUMS -sigfile SHA256SUMS.mldsa65.sig
+            '
       - name: Create release
         env:
           GH_TOKEN: ${{ github.token }}
