@@ -12,10 +12,15 @@
 //!
 //! Plain `http://` endpoints on this machine have no TLS and are unaffected.
 
-use std::sync::Arc;
+use std::collections::BTreeSet;
+use std::sync::{Arc, Mutex};
 
 use rustls::crypto::CryptoProvider;
 use rustls::crypto::aws_lc_rs::{default_provider, kx_group};
+
+use crate::config;
+use crate::error::Result;
+use crate::fail;
 
 pub fn provider() -> Arc<CryptoProvider> {
     let mut p = default_provider();
@@ -30,6 +35,37 @@ pub fn config() -> ureq::tls::TlsConfig {
         .provider(ureq::tls::TlsProvider::Rustls)
         .unversioned_rustls_crypto_provider(provider())
         .build()
+}
+
+/// Is this a plain `http://` URL to another machine? Those carry API keys,
+/// evidence and stories with no encryption at all.
+pub fn is_remote_plain_http(url: &str) -> bool {
+    url.get(..7)
+        .is_some_and(|s| s.eq_ignore_ascii_case("http://"))
+        && !crate::model::is_loopback(url)
+}
+
+/// Refuse a remote `http://` endpoint unless this machine allowed it with
+/// `git story trust --allow-http`; then warn, once per endpoint and process.
+pub fn check_plain_http(url: &str) -> Result<()> {
+    if !is_remote_plain_http(url) {
+        return Ok(());
+    }
+    if !config::http_allowed(url)? {
+        fail!(
+            EgressDenied,
+            "{url} is plain http:// to another machine: API keys and evidence would travel unencrypted; \
+             use https://, or allow it on this machine with `git story trust {url} --allow-http`"
+        );
+    }
+    static WARNED: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
+    let mut warned = WARNED.lock().unwrap_or_else(|e| e.into_inner());
+    if warned.insert(config::normalize_endpoint(url)) {
+        eprintln!(
+            "warning: {url} is plain http:// (allowed on this machine): nothing sent to it is encrypted"
+        );
+    }
+    Ok(())
 }
 
 /// A failed request's error, with the reason spelled out when TLS failed: a
@@ -66,6 +102,17 @@ mod tests {
             groups,
             [NamedGroup::X25519MLKEM768, NamedGroup::secp256r1MLKEM768]
         );
+    }
+
+    #[test]
+    fn remote_plain_http_is_recognized() {
+        assert!(is_remote_plain_http("http://minio.lan:9000"));
+        assert!(is_remote_plain_http("HTTP://10.0.0.5/v1"));
+        assert!(!is_remote_plain_http("http://localhost:11434/v1"));
+        assert!(!is_remote_plain_http("http://127.0.0.1:9000"));
+        assert!(!is_remote_plain_http("http://[::1]:8080"));
+        assert!(!is_remote_plain_http("https://minio.lan:9000"));
+        assert!(!is_remote_plain_http("command:./model.sh"));
     }
 
     #[test]

@@ -1097,6 +1097,56 @@ fn trust_ignores_a_trailing_slash() {
     assert_eq!(r.ok(&["status"])["model"]["trusted"], true);
 }
 
+/// Plain `http://` to another machine is refused even when trusted, until
+/// this machine allows it with `trust --allow-http`; then it warns.
+#[test]
+fn remote_plain_http_needs_an_explicit_allowance() {
+    let r = Repo::new("plain-http");
+    let url = "http://models.invalid/v1";
+    r.set_model(&format!(
+        "[model]\nprovider = \"openai\"\nname = \"m\"\nurl = \"{url}\"\n"
+    ));
+    r.git(&["checkout", "-qb", "feat/x"]);
+    r.ok(&["note", "Use a bounded queue because memory is capped"]);
+    r.ok(&["trust", url]);
+    assert_eq!(r.err(&["draft"]), "E_EGRESS_DENIED");
+    let warnings = r.ok(&["status"])["warnings"].to_string();
+    assert!(warnings.contains("will be refused"), "{warnings}");
+
+    assert_eq!(
+        r.err(&["trust", "https://models.example.com", "--allow-http"]),
+        "E_USAGE"
+    );
+    assert_eq!(
+        r.err(&["trust", "http://localhost:11434", "--allow-http"]),
+        "E_USAGE"
+    );
+    assert!(!trust_file(&r).contains("[http]"));
+
+    let out = r.ok(&["trust", url, "--allow-http"]);
+    assert_eq!(out["http_allowed"], json!([url]));
+    assert!(trust_file(&r).contains("[http]"));
+    let warnings = r.ok(&["status"])["warnings"].to_string();
+    assert!(warnings.contains("allowed on this machine"), "{warnings}");
+
+    // Allowed: the request goes ahead (and fails later, with no key or no
+    // such host), with a warning on stderr.
+    let out = r
+        .cmd()
+        .env_remove("OPENAI_API_KEY")
+        .args(["draft", "--json"])
+        .output()
+        .unwrap();
+    let v: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let code = v["error"]["code"].as_str().unwrap_or_default();
+    assert!(code == "E_AUTH" || code == "E_REMOTE", "{v}");
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("is plain http://"),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+
 /// `init --trust` trusts the validation endpoint too, like `trust` does.
 #[test]
 fn init_trust_trusts_the_validation_endpoint() {

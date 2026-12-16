@@ -41,7 +41,7 @@ fn agent() -> ureq::Agent {
         .into()
 }
 
-fn is_loopback(url: &str) -> bool {
+pub(crate) fn is_loopback(url: &str) -> bool {
     let rest = url.split("://").nth(1).unwrap_or(url);
     let host = match rest.strip_prefix('[') {
         Some(v6) => v6.split(']').next().unwrap_or_default(),
@@ -106,6 +106,7 @@ impl<'a> Gate<'a> {
                 "{url} is not trusted to receive evidence from this machine; run `git story trust {url}`"
             );
         }
+        crate::tls::check_plain_http(&url)?;
         // Recorded before sending: a failed request may still have left.
         self.calls.push(EgressCall {
             purpose: sent.purpose.as_str().to_owned(),

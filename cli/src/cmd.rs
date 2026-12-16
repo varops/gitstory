@@ -148,21 +148,43 @@ fn external_endpoints(cfg: &RepoConfig) -> Vec<String> {
     out
 }
 
-pub fn trust(env: &Env, endpoint: Option<String>) -> Result<Out> {
+pub fn trust(env: &Env, endpoint: Option<String>, allow_http: bool) -> Result<Out> {
     let targets = match endpoint {
         Some(e) => vec![config::normalize_endpoint(&e)],
         None => external_endpoints(&env.ws()?.cfg),
     };
+    let mut http = Vec::new();
+    if allow_http {
+        for t in &targets {
+            if !crate::tls::is_remote_plain_http(t) {
+                fail!(
+                    Usage,
+                    "--allow-http is only for http:// endpoints on another machine; {t} is not one"
+                );
+            }
+            http.push(t.clone());
+        }
+    }
     for t in &targets {
         config::trust(t)?;
     }
+    for t in &http {
+        config::allow_http(t)?;
+    }
+    let mut human = if targets.is_empty() {
+        "all configured endpoints are local; nothing to trust".to_owned()
+    } else {
+        format!("trusted {}", targets.join(", "))
+    };
+    if !http.is_empty() {
+        human.push_str(&format!(
+            "\nwarning: allowed plain http:// to {}: nothing sent to it is encrypted",
+            http.join(", ")
+        ));
+    }
     Ok(Out::new(
-        json!({"trusted": targets}),
-        if targets.is_empty() {
-            "all configured endpoints are local; nothing to trust".to_owned()
-        } else {
-            format!("trusted {}", targets.join(", "))
-        },
+        json!({"trusted": targets, "http_allowed": http}),
+        human,
     ))
 }
 
@@ -1624,6 +1646,21 @@ pub fn status(env: &Env) -> Result<Out> {
         warnings.push(format!(
             "model endpoint {endpoint} is not trusted; run `git story trust`"
         ));
+    }
+    let store_endpoint = (ws.cfg.store.kind == "s3")
+        .then(|| ws.cfg.store.endpoint.clone())
+        .flatten();
+    for url in external_endpoints(&ws.cfg)
+        .into_iter()
+        .chain(store_endpoint)
+    {
+        if crate::tls::is_remote_plain_http(&url) {
+            warnings.push(if config::http_allowed(&url)? {
+                format!("{url} is plain http:// (allowed on this machine): nothing sent to it is encrypted")
+            } else {
+                format!("{url} is plain http:// and will be refused; use https:// or `git story trust {url} --allow-http`")
+            });
+        }
     }
     let stories = ws.store.story_ids()?.len();
     let open_proposals = ws

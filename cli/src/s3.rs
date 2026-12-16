@@ -151,6 +151,7 @@ impl S3Backend {
             .unwrap_or_else(|| format!("https://s3.{region}.amazonaws.com"))
             .trim_end_matches('/')
             .to_owned();
+        crate::tls::check_plain_http(&endpoint)?;
         let access_key = std::env::var("AWS_ACCESS_KEY_ID").map_err(|_| {
             err!(
                 Auth,

@@ -108,9 +108,11 @@ Writes `.gitstory` with the defaults below and opens the store. The repository i
 
 Data: `{path, created, repository, store, model{provider, name, endpoint, local, trusted}, egress}`.
 
-### `trust [ENDPOINT]`
+### `trust [ENDPOINT] [--allow-http]`
 
-Trusts an endpoint, or every configured non-local endpoint, to receive evidence from this machine. Trust lives in the user config directory, never in the repository. A trailing `/` does not matter: `https://host/v1/` and `https://host/v1` are the same endpoint, and `trusted[]` lists them without it. Data: `{trusted[]}`.
+Trusts an endpoint, or every configured non-local endpoint, to receive evidence from this machine. Trust lives in the user config directory, never in the repository. A trailing `/` does not matter: `https://host/v1/` and `https://host/v1` are the same endpoint, and `trusted[]` lists them without it. Data: `{trusted[], http_allowed[]}`.
+
+A model URL or S3 endpoint that is plain `http://` to another machine is refused with `E_EGRESS_DENIED`, trusted or not: API keys, evidence and stories would travel unencrypted. `--allow-http` (with an `ENDPOINT`) allows one such endpoint on this machine, and trusts it. It is never set from the repository. Each command that then uses the endpoint warns on stderr, and `status` warns too. `http://` to `localhost`, `127.0.0.1` or `[::1]` needs nothing. Everything over `https://` uses post-quantum TLS only: TLS 1.3 with X25519MLKEM768 or SECP256R1MLKEM768, and a server that offers neither is refused with `E_REMOTE`.
 
 ### `[REV]` · `show [REV]`
 
@@ -201,7 +203,7 @@ Data: `{written, unchanged, repository}`.
 
 ### `status`
 
-Store, model, egress policy and local work units, with warnings for unlanded work close to expiry and untrusted endpoints. Data: `{repository, store, stories, open_proposals, work_units[], model, egress, warnings[]}`.
+Store, model, egress policy and local work units, with warnings for unlanded work close to expiry, untrusted endpoints and plain `http://` endpoints. Data: `{repository, store, stories, open_proposals, work_units[], model, egress, warnings[]}`.
 
 Each work unit is `{work_unit, state, events, drafts, landed[], created_at, last_activity, expires_at}`:
 

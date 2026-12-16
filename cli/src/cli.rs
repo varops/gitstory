@@ -66,7 +66,13 @@ pub enum Command {
         force: bool,
     },
     /// Trust a model endpoint (default: the configured ones).
-    Trust { endpoint: Option<String> },
+    Trust {
+        endpoint: Option<String>,
+        /// Also allow this remote http:// endpoint (model or S3) without TLS
+        /// on this machine. Nothing sent to it is encrypted.
+        #[arg(long, requires = "endpoint")]
+        allow_http: bool,
+    },
     /// Show the story for a commit or story id.
     Show { rev: Option<String> },
     /// Record a decision, reason or constraint, or a test result.
