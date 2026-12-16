@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Security
+
+- **Strict post-quantum TLS.** Connections to model APIs and to the S3 store now require TLS 1.3 with an ML-KEM hybrid key exchange (X25519MLKEM768, or SECP256R1MLKEM768). There is no classical fallback: a server that offers neither fails the handshake before anything is sent, and the error says why. Anthropic, OpenAI and AWS S3 all offer X25519MLKEM768. Self-hosted model servers and S3-compatible stores reached over TLS need a TLS stack that does too; plain `http://` endpoints on this machine are unaffected.
+- **No unencrypted `http://` by default.** A model URL or S3 endpoint that is plain `http://` to another machine is now refused (`E_EGRESS_DENIED`), even when trusted. To keep using one, such as MinIO on a LAN, allow it on each machine with `git story trust <url> --allow-http`; the allowance lives in the user config, never in `.gitstory`, and every use warns. `http://` to localhost is unaffected.
+- **Signed releases.** Each release now carries `SHA256SUMS` and an ML-DSA-65 signature over it, `SHA256SUMS.mldsa65.sig`. The public key is `keys/release-mldsa65.pub.pem`; see "Verify a release" in the README.
+
 ## 0.0.3 — 2026-12-03
 
 ### Security

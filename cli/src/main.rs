@@ -83,7 +83,10 @@ fn dispatch(env: &Env, cli: Cli) -> Result<Out> {
             trust,
             force,
         } => cmd::init(env, repository, trust, force),
-        Command::Trust { endpoint } => cmd::trust(env, endpoint),
+        Command::Trust {
+            endpoint,
+            allow_http,
+        } => cmd::trust(env, endpoint, allow_http),
         Command::Show { rev } => cmd::show(env, rev),
         Command::Note {
             text,

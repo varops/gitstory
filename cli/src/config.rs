@@ -375,6 +375,20 @@ pub fn write_private(path: &Path, contents: &str) -> Result<()> {
 struct TrustFile {
     #[serde(default)]
     endpoints: BTreeMap<String, i64>,
+    /// Remote `http://` endpoints allowed without TLS on this machine.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    http: BTreeMap<String, i64>,
+}
+
+fn trust_path() -> Result<PathBuf> {
+    Ok(user_dir()?.join("trust.toml"))
+}
+
+fn read_trust(path: &Path) -> Result<TrustFile> {
+    match fs::read_to_string(path) {
+        Ok(t) => toml::from_str(&t).map_err(|e| err!(Config, "invalid {}: {e}", path.display())),
+        Err(_) => Ok(TrustFile::default()),
+    }
 }
 
 /// One spelling per endpoint: a URL without its trailing slashes.
@@ -389,23 +403,31 @@ pub fn normalize_endpoint(endpoint: &str) -> String {
 
 /// Is this model endpoint trusted to receive evidence from this machine?
 pub fn trusted(endpoint: &str) -> Result<bool> {
-    let path = user_dir()?.join("trust.toml");
-    let f: TrustFile = match fs::read_to_string(&path) {
-        Ok(t) => toml::from_str(&t).map_err(|e| err!(Config, "invalid {}: {e}", path.display()))?,
-        Err(_) => TrustFile::default(),
-    };
+    let f = read_trust(&trust_path()?)?;
     let want = normalize_endpoint(endpoint);
     // Entries written before normalization may still end in a slash.
     Ok(f.endpoints.keys().any(|k| normalize_endpoint(k) == want))
 }
 
 pub fn trust(endpoint: &str) -> Result<()> {
-    let path = user_dir()?.join("trust.toml");
-    let mut f: TrustFile = match fs::read_to_string(&path) {
-        Ok(t) => toml::from_str(&t).map_err(|e| err!(Config, "invalid {}: {e}", path.display()))?,
-        Err(_) => TrustFile::default(),
-    };
+    let path = trust_path()?;
+    let mut f = read_trust(&path)?;
     f.endpoints
+        .insert(normalize_endpoint(endpoint), gitstory_proto::id::now_ms());
+    write_private(&path, &toml::to_string(&f).expect("serializes"))
+}
+
+/// May this machine reach a remote `http://` endpoint without TLS?
+pub fn http_allowed(endpoint: &str) -> Result<bool> {
+    let f = read_trust(&trust_path()?)?;
+    let want = normalize_endpoint(endpoint);
+    Ok(f.http.keys().any(|k| normalize_endpoint(k) == want))
+}
+
+pub fn allow_http(endpoint: &str) -> Result<()> {
+    let path = trust_path()?;
+    let mut f = read_trust(&path)?;
+    f.http
         .insert(normalize_endpoint(endpoint), gitstory_proto::id::now_ms());
     write_private(&path, &toml::to_string(&f).expect("serializes"))
 }

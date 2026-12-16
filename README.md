@@ -63,6 +63,16 @@ git story blame src/lock.rs:40-80 --brief --json
 | [`skills/gitstory/`](skills/gitstory) | | Agent skill, embedded in the binary (`git story skill install`) |
 | [`docs/`](docs) | | CLI reference, PRD, concept, M1 plan |
 
+## Verify a release
+
+Each release has a `SHA256SUMS` file signed with ML-DSA-65 (FIPS 204, post-quantum). The public key is [`keys/release-mldsa65.pub.pem`](keys/release-mldsa65.pub.pem); take it from this repository, not from the release. Checking it needs OpenSSL 3.5 or later.
+
+```bash
+openssl pkeyutl -verify -rawin -pubin -inkey release-mldsa65.pub.pem \
+  -in SHA256SUMS -sigfile SHA256SUMS.mldsa65.sig
+shasum -a 256 -c SHA256SUMS --ignore-missing
+```
+
 ## Build
 
 Requires Rust 1.89 or later.
